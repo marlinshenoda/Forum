@@ -1,0 +1,59 @@
+﻿@page "/"
+@inject ForumApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Forum - Home</PageTitle>
+<div class="text-center mb-4">
+    <h1 class="fw-bold">Welcome to Forum</h1>
+    <p class="text-muted">Browse categories, join discussions, and share your thoughts.</p>
+</div>
+
+@if (_categories == null)
+{
+    <p>Loading...</p>
+}
+else if (!_categories.Any())
+{
+    <p>No categories yet.</p>
+}
+else
+{
+    <div class="row g-4">
+        @foreach (var cat in _categories)
+        {
+          <div class="col-md-6 col-lg-4">
+           <div class="card card-category h-100 shadow-sm" @onclick="() => GoToCategory(cat.CategoryId)">
+            <div class="card-body">
+               <h5 class="card-title">
+                   <i class="bi bi-folder me-2 text-primary"></i>@cat.Name
+               </h5>
+              <p class="card-text text-muted">@cat.Description</p>
+            </div>
+           </div>
+          </div>
+
+        }
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Loads categories from the API and handles navigation to a selected category
+    /// </summary>
+    private List<CategoryDto>? _categories;
+
+    private void GoToCategory(Guid id) => Nav.NavigateTo($"/category/{id}");
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _categories = await Api.GetCategoriesAsync();
+        }
+        catch
+        {
+            // fallback to empty list if API call fails
+            _categories = new List<CategoryDto>();
+        }
+    }
+}

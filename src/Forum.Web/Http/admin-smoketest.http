@@ -1,0 +1,81 @@
+### ---------------------------------
+### SMOKE TEST - ADMIN SCENARIO
+### Admin usage testing with the possibility to:
+### - Get all users
+### - Asign/remove admin-role
+### - Creating a category as admin
+### - Login as user and try to create a category
+### ---------------------------------
+
+@host = https://localhost:7058
+
+### Admin login
+POST {{host}}/forum.web/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@forum.com",
+  "password": "Admin123!"
+}
+@adminToken=<enter-admintoken-here>
+### Get all users (Admin only)
+
+
+GET {{host}}/forum.web/admin/users
+Authorization: Bearer {{adminToken}}
+
+@userId=<enter-userId-here>
+### Make user admin
+
+PUT {{host}}/forum.web/admin/users/{{userId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+ "roleName": "Admin",
+ "add": true
+}
+
+### Remove admin role
+
+PUT {{host}}/forum.web/admin/users/{{userId}}/role
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+ "roleName": "Admin",
+ "add": false
+}
+
+### Create category
+
+POST {{host}}/forum.web/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+ "name": "Admin Test2 Category",
+ "description": "Created by admin"
+}
+
+### Login normal user
+
+POST {{host}}/forum.web/auth/login
+Content-Type: application/json
+
+{
+ "email": "test@forum.com",
+ "password": "Test123!"
+}
+
+@userToken= <enter-token-here>
+
+### Non admin tries to create category
+POST {{host}}/forum.web/categories
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+ "name": "Should fail",
+ "description": "User cannot do this"
+}

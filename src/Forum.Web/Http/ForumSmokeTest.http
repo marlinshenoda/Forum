@@ -1,0 +1,160 @@
+### ---------------------------------
+### Smoketest for our forum project!
+### Please follow the steps in order (top to bottom) as the later requests
+### depend on JWT token and category ID from earlier responses.
+### ---------------------------------
+
+@host = https://localhost:7058
+
+### ---------------------------------
+### 1. Login (200 OK) - Get a JWT token for authenticated requests
+### ---------------------------------
+### Expected: 200 OK with { token, id, userName, email, roles }
+### Copy the token value from the response and add it in the @token below.
+
+POST {{host}}/forum.web/auth/login
+Content-Type: application/json
+{
+  "email": "admin@forum.com",
+  "password": "Admin123!"
+}
+
+### After running the login request above, paste the token value here:
+@token = <enter-token-here>
+
+### ---------------------------------
+### 2. Create category (201 created + location header)
+### ---------------------------------
+### Expected: 201 CREATED
+### Response includes Location: /forum.web/categories/{id}
+### Copy the "id" from the response body into @categoryId below.
+POST {{host}}/forum.web/categories
+Content-Type: application/json
+Authorization: Bearer {{token}}
+{
+  "name" : "Ulfs Category",
+  "description": "Strange things happen here"
+}
+
+### Paste the category id below
+@categoryId = <enter-categoryId-here>
+
+
+### ---------------------------------
+### 3. Get category (200 OK )
+### ---------------------------------
+### Expected: 200 OK with the category object
+
+GET {{host}}/forum.web/categories/{{categoryId}}
+Authorization: Bearer {{token}}
+
+
+### ----------------------------------------------------------
+### 4. GET NON-EXISTENT CATEGORY (404 Not Found)
+### ----------------------------------------------------------
+### Expected: 404 Not Found with ProblemDetails body
+### Using a random GUID that does not exist in the database.
+
+GET {{host}}/forum.web/categories/123456789
+
+
+### ----------------------------------------------------------
+### 5. CREATE CATEGORY WITH EMPTY NAME (400 Bad Request)
+### ----------------------------------------------------------
+### Expected: 400 Bad Request with ProblemDetails + validation errors
+### FluentValidation rejects the empty Name before the handler runs.
+
+POST {{host}}/forum.web/categories
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "",
+  "description": "This should fail validation"
+}
+
+
+### ----------------------------------------------------------
+### 6. CREATE DUPLICATE CATEGORY (409 Conflict)
+### ----------------------------------------------------------
+### Expected: 409 Conflict with ProblemDetails
+### The category "Ulfs Category" was already created in step 2.
+
+POST {{host}}/forum.web/categories
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "name": "Ulfs Category",
+  "description": "Duplicate name — should return 409"
+}
+
+
+### ----------------------------------------------------------
+### 7. DELETE CATEGORY (204 No Content)
+### ----------------------------------------------------------
+### Expected: 204 No Content (empty body)
+### Cleans up the test category created in step 2.
+
+DELETE {{host}}/forum.web/categories/{{categoryId}}
+Authorization: Bearer {{token}}
+
+
+### ----------------------------------------------------------
+### 8. UNAUTHENTICATED REQUEST (401 Unauthorized)
+### ----------------------------------------------------------
+### Expected: 401 Unauthorized
+### POST to a protected endpoint without a Bearer token.
+
+POST {{host}}/forum.web/threads
+Content-Type: application/json
+
+{
+  "title": "Should fail",
+  "categoryId": "123456789"
+}
+
+
+### ----------------------------------------------------------
+### 9. REGISTER DUPLICATE EMAIL (409 Conflict)
+### ----------------------------------------------------------
+### Expected: 409 Conflict with ProblemDetails
+### admin@forum.com already exists from the seed data.
+
+POST {{host}}/forum.web/auth/register
+Content-Type: application/json
+
+{
+  "userName": "duplicate",
+  "email": "admin@forum.com",
+  "password": "Test123!"
+}
+
+
+### ----------------------------------------------------------
+### 10. FORBIDDEN — non-admin tries admin endpoint (403 Forbidden)
+### ----------------------------------------------------------
+### First login as a regular user to get a non-admin token.
+
+POST {{host}}/forum.web/auth/login
+Content-Type: application/json
+
+{
+  "email": "test@forum.com",
+  "password": "Test123!"
+}
+
+### Paste the regular-user token here:
+@userToken = <enter-jwt-token-here>
+
+### Then try to create a category (admin-only) with the regular user token.
+### Expected: 403 Forbidden
+
+POST {{host}}/forum.web/categories
+Content-Type: application/json
+Authorization: Bearer {{userToken}}
+
+{
+  "name": "Should fail",
+  "description": "Regular user cannot create categories"
+}

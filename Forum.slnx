@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Forum.Application/Forum.Application.csproj" Id="bbed87a1-9a81-4f13-b944-412998af7090" />
+  <Project Path="src/Forum.Domain/Forum.Domain.csproj" Id="369d758a-6f31-4877-99e6-2539c7988caf" />
+  <Project Path="src/Forum.Infrastructure/Forum.Infrastructure.csproj" />
+  <Project Path="src/Forum.Ui/Forum.Ui.csproj" />
+  <Project Path="src/Forum.Web/Forum.Web.csproj" />
+</Solution>

@@ -1,0 +1,111 @@
+﻿
+<div class="comment-nested">
+    <div class="d-flex justify-content-between">
+        <small class="fw-bold">@Comment.UserName</small>
+        <small class="text-muted ms-2">@Comment.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
+    </div>
+    @if (Comment.IsDeleted)
+    {
+        <!-- Show deleted comment info -->
+        <p class="mb-1 mt-1 text-muted fst-italic">Deleted by @Comment.DeletedBy</p>
+    }
+    else if (isEditing)
+    {
+        <!-- Editing form -->
+        <textarea class="form-control form-control-sm mt-1" @bind="editContent" rows="2"></textarea>
+        <div class="mt-1">
+            <button class="btn btn-sm btn-primary" @onclick="SaveEdit">Save</button>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="() => isEditing = false">Cancel</button>
+        </div>
+    }
+    else
+    {
+        <!-- Display comment content and action buttons -->
+        <p class="mb-1 mt-1">@Comment.Content</p>
+        <div class="d-flex gap-1">
+            @if (Auth.IsLoggedIn)
+            {
+                <button class="btn btn-sm btn-link text-primary p-0" @onclick="ToggleReply">Reply</button>
+            }
+            @if (Auth.IsLoggedIn && (Auth.UserId == Comment.UserId || Auth.IsAdmin))
+            {
+                <button class="btn btn-sm btn-link text-secondary p-0 ms-2" @onclick="StartEdit">Edit</button>
+                <button class="btn btn-sm btn-link text-danger p-0 ms-2" @onclick="() => OnDelete.InvokeAsync(Comment.CommentId)">Delete</button>
+            }
+        </div>
+    }
+
+    @if (isReplying)
+    {
+        <!-- Reply form -->
+        <div class="mt-1">
+            <textarea class="from-control form-control-sm" @bind="replyContent" rows="2" placeholder="Write a reply..."></textarea>
+            <div class="mt-1">
+                <button class="btn btn-sm btn-primary" @onclick="SubmitReply">Reply</button>
+                <button class="btn btn-sm btn-outline-secondary" @onclick="() => isReplying = false">Cancel</button>
+            </div>
+        </div>
+    }
+    <!-- Render child replies recursively -->
+    @foreach (var child in GetReplies())
+    {
+        <CommentTree Comment="child"
+                     AllComments="AllComments"
+                     Auth="Auth"
+                     OnReply="OnReply"
+                     OnEdit="OnEdit"
+                     OnDelete="OnDelete" />
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Handles displaying a comment, editing, replying, and rendering child comments recursively
+    /// </summary>
+    [Parameter] public required CommentDto Comment { get; set; }
+    [Parameter] public required List<CommentDto> AllComments { get; set; }
+    [Parameter] public required AuthStateService Auth { get; set; }
+    [Parameter] public EventCallback<(Guid postId, Guid? parentId, string content)> OnReply { get; set; }
+    [Parameter] public EventCallback<(Guid commentId, string content)> OnEdit { get; set; }
+    [Parameter] public EventCallback<Guid> OnDelete { get; set; }
+
+    private bool isReplying;
+    private bool isEditing;
+    private string replyContent = "";
+    private string editContent = "";
+
+    private List<CommentDto> GetReplies()
+    {
+        return AllComments.Where(c => c.ParentCommentId == Comment.CommentId).ToList();
+    }
+
+    private void ToggleReply()
+    {
+        isReplying = !isReplying;
+        replyContent = "";
+    }
+
+    private void StartEdit()
+    {
+        isEditing = true;
+        editContent = Comment.Content;
+    }
+
+    private async Task SaveEdit()
+    {
+        await OnEdit.InvokeAsync((Comment.CommentId, editContent));
+        isEditing = false;
+    }
+
+    private async Task SubmitReply()
+    {
+        if (string.IsNullOrWhiteSpace(replyContent))
+        {
+            return;
+        }
+
+        await OnReply.InvokeAsync((Comment.PostId, Comment.CommentId, replyContent));
+        isReplying = false;
+        replyContent = "";
+    }
+}

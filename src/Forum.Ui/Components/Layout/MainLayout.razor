@@ -1,0 +1,73 @@
+﻿@using Forum.Ui.Services
+@inherits LayoutComponentBase
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+
+<nav class="navbar navbar-expand-lg navbar-white navbar-forum shadow-sm">
+     <div class="container">
+        <!-- Logo -->
+        <a class="navbar-brand fw-bold" href="/">
+            <i class="bi bi-chat-dots me-2 fs-4"></i>Forum
+        </a>
+
+        <!-- Mobile toggle -->
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <!-- Navbar content -->
+
+        <div class="collapse navbar-collapse" id="navbarContent">
+
+            <!-- Left side links -->
+            <ul class="navbar-nav me-auto">
+                <li class="nav-item">
+                    <a class="nav-link" href="/">Home</a>
+                </li>
+                @if (Auth.IsAdmin)
+                {
+                    <li class="nav-item">
+                        <a class="nav-link" href="/admin">
+                            <i class="bi bi-shield-lock me-1"></i>Admin
+                        </a>
+                    </li>
+                }
+            </ul>
+            <!-- Right side auth -->
+            <div class="d-flex align-items-center text-white">
+        @if (Auth.IsLoggedIn)
+        {
+            <a class="me-3 text-black text-decoration-none" href="/profile">
+               <i class="bi bi-person-circle me-1"></i>
+                @Auth.UserName
+            </a>
+            <button class="btn btn-light btn-sm" @onclick="DoLogout">Logout</button>
+        }
+        else
+        {
+             <a class="btn btn-light btn-sm fw-semibold" href="/login">Login</a>
+             <a class="btn btn-light btn-sm fw-semibold" href="/register">Register</a>
+        }
+
+            </div>
+        </div>
+    </div>
+</nav>
+
+<main class="container my-4">
+    @Body
+</main>
+
+<div id="blazor-error-ui" class="alert alert-danger text-center">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">X</a>
+</div>
+
+@code {
+    private void DoLogout()
+    {
+        Auth.Logout();
+        Nav.NavigateTo("/");
+    }
+}

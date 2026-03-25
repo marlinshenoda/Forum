@@ -1,0 +1,167 @@
+﻿@page "/admin/categories"
+@inject ForumApiClient Api
+@inject AuthStateService Auth
+
+<PageTitle>Manage Categories</PageTitle>
+
+@if (!Auth.IsAdmin)
+{
+    <!-- Only admins can access this page -->
+    <div class="alert alert-danger">Access denied.</div>
+    return;
+}
+
+<div class="container mt-4">
+
+<h3 class="mb-4">Categories</h3>
+
+<div class="border rounded p-3 mb-4 bg-white">
+
+    <h5 class="mb-3">@(editingId.HasValue ? "Edit Category" : "Create Category")</h5>
+
+    <div class="row g-2">
+
+        <div class="col-md-4">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Name"
+                   @bind="name" />
+        </div>
+
+        <div class="col-md-5">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Description"
+                   @bind="description" />
+        </div>
+
+        <div class="col-md-3">
+            <button class="btn btn-outline-dark w-100"
+                    @onclick="SaveCategory">
+                @(editingId.HasValue ? "Update" : "Create")
+            </button>
+
+            @if (editingId.HasValue)
+            {
+                <button class="btn btn-outline-secondary w-100 mt-2"
+                        @onclick="CancelEdit">
+                    Cancel
+                </button>
+            }
+        </div>
+
+    </div>
+
+</div>
+    <!-- Categories table -->
+    @if (categories == null)
+{
+    <div class="text-muted">Loading categories...</div>
+}
+else
+{
+    <table class="table">
+
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th></th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        @foreach (var cat in categories)
+        {
+            <tr>
+
+                <td>@cat.Name</td>
+
+                <td>@(cat.Description ?? "-")</td>
+
+                <td>
+
+                    <button class="btn btn-sm btn-outline-dark me-1"
+                            @onclick="() => StartEdit(cat)">
+                        Edit
+                    </button>
+
+                    <button class="btn btn-sm btn-outline-danger"
+                            @onclick="() => DeleteCategory(cat.CategoryId)">
+                        Delete
+                    </button>
+
+                </td>
+
+            </tr>
+        }
+
+        </tbody>
+
+    </table>
+}
+
+</div>
+@code {
+    // Categories list and form state
+    private List<Application.Features.Category.DTOs.CategoryDto>? categories;
+    private string name = "";
+    private string description = "";
+    private Guid? editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+    // Load all categories from API
+    private async Task LoadCategories()
+    {
+        categories = await Api.GetCategoriesAsync();
+    }
+
+    // Create or update category
+
+    private async Task SaveCategory()
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+
+        if (editingId.HasValue)
+        {
+            
+            await Api.UpdateCategoryAsync(editingId.Value, name, description);
+        }
+        else
+        {
+            await Api.CreateCategoryAsync(name, description);
+        }
+
+        // Reset the form and refresh the list
+        name = "";
+        description = "";
+        editingId = null;
+        await LoadCategories();
+    }
+
+    // Prepare form for editing a category
+    private void StartEdit(Application.Features.Category.DTOs.CategoryDto cat)
+    {
+        editingId = cat.CategoryId;
+        name = cat.Name;
+        description = cat.Description;
+    }
+
+    // Cancel editing
+    private void CancelEdit()
+    {
+        editingId = null;
+        name = "";
+        description = "";
+    }
+    // Delete category
+    private async Task DeleteCategory(Guid id)
+    {
+        await Api.DeleteCategoryAsync(id);
+        await LoadCategories();
+    }
+}

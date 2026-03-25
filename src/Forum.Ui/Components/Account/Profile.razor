@@ -1,0 +1,123 @@
+﻿@page "/profile"
+@inject ForumApiClient Api
+
+<PageTitle>My Profile</PageTitle>
+
+<h3 class="mb-4">My Profile</h3>
+
+<!-- Display profile info or loading message -->
+@if (profile == null)
+{
+    <p>Loading profile...</p>
+}
+else
+{
+    <div class="card p-3 mb-4">
+
+        <b>Username:</b> @profile.UserName <br />
+        <b>Email:</b> @profile.Email <br />
+        <b>Joined:</b> @profile.CreatedAt.ToLocalTime() <br />
+        <b>Last seen:</b> @profile.LastSeen.ToLocalTime()
+
+    </div>
+}
+
+<!-- Tab navigation for Threads, Posts, Comments -->
+<ul class="nav nav-tabs mb-3">
+
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "threads" ? "active" : "")"
+                @onclick='() => activeTab ="threads" '>
+            Threads (@(threads?.Count ?? 0))
+        </button>
+    </li>
+
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "posts" ? "active" : "")"
+                @onclick='() => activeTab ="posts" '>
+            Posts (@(posts?.Count??0))
+        </button>
+    </li>
+
+    <li class="nav-item">
+        <button class="nav-link @(activeTab == "comments" ? "active" : "")"
+                @onclick='() => activeTab ="comments"'>
+            Comments (@(comments?.Count??0))
+        </button>
+    </li>
+
+</ul>
+
+<!-- Display Threads -->
+@if (activeTab == "threads")
+{
+    <ul class="list-group">
+        @foreach (var t in threads ?? [])
+        {
+            <li class="list-group-item">
+                @t.Title
+            </li>
+        }
+    </ul>
+}
+
+<!-- Display Posts -->
+@if (activeTab == "posts")
+{
+    <ul class="list-group">
+        @foreach (var p in posts ?? [])
+        {
+            <li class="list-group-item">
+                @p.Content
+            </li>
+        }
+    </ul>
+}
+
+<!-- Display Comments -->
+@if (activeTab == "comments")
+{
+    <ul class="list-group">
+        @foreach (var c in comments ?? [])
+        {
+            <li class="list-group-item">
+                @c.Content
+            </li>
+        }
+    </ul>
+}
+@code {
+    // Logged-in user's profile
+    private UserProfile? profile;
+    // Current active tab: "threads", "posts", or "comments"
+    private string activeTab = "threads";
+
+    // User-specific content
+    private List<DiscussionThreadDto>? threads;
+    private List<PostDto>? posts;
+    private List<CommentDto>? comments;
+
+    /// <summary>
+    /// Load user profile and filter content created by the user.
+    /// </summary>
+    protected override async Task OnInitializedAsync()
+    {
+        // Load profile
+        profile = await Api.GetProfileAsync();
+
+        if (profile is null) return;
+
+        // Load all threads and filter by this user
+        var allThreads = await Api.GetThreadsAsync();
+        threads = allThreads.Where(t => t.UserId == profile.Id).ToList();
+
+        // Load all Posts and filter by this user
+         posts = await Api.GetPostsByUserAsync(profile.Id);
+
+        // Load all comments and filter by this user
+        var allComments = await Api.GetCommentsAsync();
+        comments = allComments.Where(c => c.UserId == profile.Id).ToList();
+
+    }
+
+}

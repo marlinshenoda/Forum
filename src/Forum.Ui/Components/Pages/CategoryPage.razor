@@ -1,0 +1,216 @@
+@page "/category/{CategoryId:guid}"
+@inject ForumApiClient Api
+@inject NavigationManager Nav
+@inject AuthStateService Auth
+
+<PageTitle>@(_category?.Name ?? "Category") - Forum</PageTitle>
+
+<div class="category-header">
+    <h2>@(_category?.Name ?? "Loading...")</h2>
+    <hr />
+</div>
+
+@if (Auth.IsLoggedIn)
+{
+    <!-- Form for creating a new thread if the user is logged in -->
+    <div class="create-thread-wrapper">
+        @if (!_showCreateForm)
+        {
+            <button class="create-thread-btn" @onclick="() => _showCreateForm = true">
+                <i class="bi bi-plus-lg"></i> New Thread
+            </button>
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-body">
+                    <input class="form-control mb-2"
+                           placeholder="Thread title..."
+                           @bind="_newThreadTitle"
+                           maxlength="150" />
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-dark btn-sm" @onclick="CreateThread" disabled="@_isCreating">
+                            @(_isCreating ? "Creating..." : "Create")
+                        </button>
+                        <button class="btn btn-outline-secondary btn-sm" @onclick="CancelCreate">Cancel</button>
+                    </div>
+                    @if (_createError != null)
+                    {
+                        <p class="text-danger small mb-0 mt-2">@_createError</p>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+}
+<!-- Filters and search for threads -->
+<div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+    <input class ="form-control form-control-sm w-auto"
+           placeholder="Search threads..."
+           @bind="_searchTitle"
+           @bind:event = "oninput"/>
+    
+    <select class="form-select form-select-sm w-auto" @bind="_sortBy">
+        <option value="Newest">Newest</option>
+        <option value="Oldest">Oldest</option>
+        <option value="MostActive">Most Active</option>
+    </select>
+    
+    <select class="form-select form-select-sm w-auto" @bind="_statusFilter">
+        <option value="">All statuses</option>
+        <option value="Open">Open</option>
+        <option value="Closed">Closed</option>
+        <option value="Archived">Archived</option>
+    </select>
+    
+    @if (!string.IsNullOrEmpty(_searchTitle) || _sortBy != "Newest" || !string.IsNullOrEmpty(_statusFilter))
+    {
+        <button class="btn btn-outline-secondary btn-sm" @onclick="ResetFilters">Reset</button>
+    }
+</div>
+
+@if (_threads == null)
+{
+    <p>Loading...</p>
+}
+else if (!_pagedThreads.Any())
+{
+    <p>No threads found.</p>
+}
+else
+{
+    <!-- Thread list with pagination -->
+    <div class="thread-list">
+        @foreach (var thread in _pagedThreads)
+        {
+            <div class="thread-row" @onclick="() => GoToThread(thread.ThreadId)">
+                <span class="col-name">@thread.Title</span>
+                <span class="col-status">@thread.Status</span>
+                <span class="col-created">@thread.CreatedAt.ToString("yyyy-MM-dd")</span>
+                <span class="col-posts">@thread.PostCount posts</span>
+                <span class="col-updated">@thread.CreatedAt.ToString("yyyy-MM-dd")</span>
+            </div>
+        }
+    </div>
+
+    <div class="pagination-wrapper">
+        <button class="page-btn" @onclick="PreviousPage" disabled="@(_currentPage <= 1)">&#8249;</button>
+        <span class="page-info">@_currentPage / @_totalPages</span>
+        <button class="page-btn" @onclick="NextPage" disabled="@(_currentPage >= _totalPages)">&#8250;</button>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Page for displaying a single category with its threads.
+    /// Handles searching, sorting, filtering, creating threads, and pagination.
+    /// </summary>
+    [Parameter] public Guid CategoryId { get; set; }
+
+    private CategoryDto? _category;
+    private List<DiscussionThreadDto>? _threads;
+
+    private int _currentPage = 1;
+    private const int PageSize = 10;
+
+    private string _sortBy = "Newest";
+    private string _statusFilter = "";
+    private string _searchTitle = "";
+    
+    private bool _showCreateForm;
+    private string _newThreadTitle = string.Empty;
+    private bool _isCreating;
+    private string? _createError;
+
+    private IEnumerable<DiscussionThreadDto> _filteredThreads
+    {
+        get
+        {
+            var result = _threads?.AsEnumerable() ?? [];
+            if (!string.IsNullOrWhiteSpace(_searchTitle))
+                result = result.Where(t => t.Title.Contains(_searchTitle, StringComparison.OrdinalIgnoreCase));
+            
+            if (!string.IsNullOrEmpty(_statusFilter) && Enum.TryParse<Status>(_statusFilter, out var status))
+                result = result.Where(t => t.Status == status);
+
+            result = _sortBy switch
+            {
+                "Oldest" => result.OrderBy(t => t.CreatedAt),
+                "MostActive" => result.OrderByDescending(t => t.PostCount),
+                _ => result.OrderByDescending(t => t.CreatedAt)
+            };
+            
+            return result;
+        }
+    }
+    
+    
+    private int _totalPages =>
+        (int)Math.Ceiling(_filteredThreads.Count() / (double)PageSize) is var p && p > 0 ? p : 1;
+
+    private IEnumerable<DiscussionThreadDto> _pagedThreads =>
+        _filteredThreads.Skip((_currentPage - 1) * PageSize).Take(PageSize);
+
+    private void GoToThread(Guid id) => Nav.NavigateTo($"/thread/{id}");
+
+    private void PreviousPage()
+    {
+        if (_currentPage > 1) _currentPage--;
+    }
+
+    private void NextPage()
+    {
+        if (_currentPage < _totalPages) _currentPage++;
+    }
+
+    private void CancelCreate()
+    {
+        _showCreateForm = false;
+        _newThreadTitle = string.Empty;
+        _createError = null;
+    }
+    
+    private void ResetFilters()
+    {
+        _sortBy = "Newest";
+        _statusFilter = "";
+        _searchTitle = "";
+        _currentPage = 1;
+    }
+
+    private async Task CreateThread()
+    {
+        if (string.IsNullOrWhiteSpace(_newThreadTitle))
+        {
+            _createError = "Thread title cannot be empty.";
+            return;
+        }
+
+        _isCreating = true;
+        _createError = null;
+
+        try
+        {
+            var threadId = await Api.CreateThreadAsync(_newThreadTitle.Trim(), CategoryId, Auth.UserId!.Value);
+            Nav.NavigateTo($"/thread/{threadId}");
+        }
+        catch (Exception ex)
+        {
+            _createError = ex.Message;
+            _isCreating = false;
+        }
+    }
+    
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _category = await Api.GetCategoryAsync(CategoryId);
+            _threads = await Api.GetThreadsAsync(CategoryId);
+        }
+        catch
+        {
+            _threads = [];
+        }
+    }
+}

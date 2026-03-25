@@ -1,0 +1,438 @@
+﻿@page "/thread/{ThreadId:guid}"
+@inject ForumApiClient Api
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+@using Ui.Components.Pages
+<!--
+	Thread detail page
+	Displays a discussion thread with posts, voting, and nested comments.
+	Users can create posts, vote, comment, edit, or delete content depending on permissions.
+-->
+<PageTitle>Thread Detail</PageTitle>
+
+@if (_thread == null)
+{
+	<p> Loading...</p>
+}
+else
+{
+	<!-- Breadcrumb navigation for easier navigation back to category or home -->
+	<nav aria-label="breadcrumb">
+		<ol class="breadcrumb">
+			<li class="breadcrumb-item"><a href="/">Home</a></li>
+			<li class="breadcrumb-item"><a href="/category/@_thread.CategoryId">@_thread.CategoryName</a></li>
+			<li class="breadcrumb-item active">@_thread.Title</li>
+		</ol>
+	</nav>
+
+	<!-- Thread header section -->
+	<div class="d-flex justify-content-between align-items-start mb-4">
+		<div class="flex-grow-1 me-3">
+			@if (_editingThread)
+			{
+				<!-- Edit thread form -->
+				<input class="form-control mb-2" @bind="_editTitle" maxlength="150" />
+				<select class="form-select form-select-sm mb-2" @bind="_editStatus">
+					<option value="0">Open</option>
+					<option value="1">Closed</option>
+					<option value="2">Archived</option>
+				</select>
+				<div class="d-flex gap-2">
+					<button class="btn btn-dark btn-sm" @onclick="SaveThreadEdit" disabled="@_savingThread">
+						@(_savingThread ? "Saving..." : "Save")
+					</button>
+					<button class="btn btn-outline-secondary btn-sm" @onclick="CancelThreadEdit">Cancel</button>
+				</div>
+				@if (_editThreadError != null)
+				{
+					<p class="text-danger small mb-0 mt-1">@_editThreadError</p>
+				}
+			}
+			else
+			{
+				<!-- Thread information -->
+				<h2>@_thread.Title</h2>
+				<small class="text-muted">
+					Started by @_thread.UserName &middot; @_thread.CreatedAt.ToString("MMM dd, yyyy HH:mm")
+					&middot; <span class="badge @GetStatusBadge(_thread.Status)">@_thread.Status</span>
+				</small>
+			}
+		</div>
+		<div class="d-flex gap-2 align-items-center">
+			<button class="btn btn-outline-secondary btn-sm" @onclick="ToggleSort" title="@(_sortByScore ? "Sorted by score" : "Sorted by date")">
+				@if (_sortByScore)
+				{
+					<i class="bi bi-sort-numeric-down me-1"></i><span>By Score</span>
+				}
+				else
+				{
+					<i class="bi bi-sort-up me-1"></i><span>By Date</span>
+				}
+			</button>
+
+			<!-- Thread management dropdown (only owner or admin) -->
+			@if (Auth.IsLoggedIn && (Auth.UserId == _thread.UserId || Auth.IsAdmin))
+			{
+				<div class="dropdown">
+					<button class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown">
+						<i class="bi bi-gear"></i>
+					</button>
+					<ul class="dropdown-menu">
+						<li><button class="dropdown-item" @onclick="StartEditThread">Edit Thread</button></li>
+						<li><button class="dropdown-item text-danger" @onclick="DeleteThread">Delete Thread</button></li>
+					</ul>
+				</div>
+			}
+		</div>
+	</div>
+
+	<!-- Post creation form (only if logged in and thread is open) -->
+	@if (Auth.IsLoggedIn && _thread.Status == Domain.Entities.Status.Open)
+	{
+		<div class="card mb-4">
+			<div class="card-body">
+				<textarea class="form-control mb-2" @bind="newPostContent" rows="3" placeholder="Write a post..."></textarea>
+				<button class="btn btn-dark btn-sm" @onclick="SubmitPost"
+				        disabled="@string.IsNullOrWhiteSpace(newPostContent)">
+					Post
+				</button>
+			</div>
+		</div>
+	}
+	<!-- Posts list -->
+	@if (_posts != null)
+    {
+        @foreach (var post in GetSortedPosts())
+        {
+            <div class="card mb-3 post-card">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <strong>@post.UserName</strong>
+                        <small class="text-muted">@post.CreatedAt.ToString("MMM dd, yyyy HH:mm")</small>
+                    </div>
+
+					@if (post.IsDeleted)
+					{
+						<p class="mt-2 mb-2 text-muted fst-italic">Deleted by @post.DeletedBy</p>
+					}
+                    else if (editingPostId == post.PostId)
+                    {
+                        <textarea class="form-control mt-2" @bind="editPostContent" rows="3"></textarea>
+                        <div class="mt-2">
+                            <button class="btn btn-sm btn-primary" @onclick="() => SavePostEdit(post.PostId)">Save</button>
+                            <button class="btn btn-sm btn-outline-secondary" @onclick="CancelEdit">Cancel</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="mt-2 mb-2">@post.Content</p>
+
+                        <div class="d-flex gap-2 align-items-center flex-wrap">
+							<!-- Vote buttons -->
+							<div class="d-flex align-items-center gap-1 me-2">
+								@if (Auth.IsLoggedIn)
+								{
+									<button class="btn btn-sm @(post.CurrentUserVote == 1 ? "btn-success" : "btn-outline-success")"
+									        @onclick="() => VotePost(post.PostId, 1)"
+									        title="Upvote">
+										&#9650; @post.UpVotes
+									</button>
+									<button class="btn btn-sm @(post.CurrentUserVote == -1 ? "btn-danger" : "btn-outline-danger")"
+									        @onclick="() => VotePost(post.PostId, -1)"
+									        title="Downvote">
+										&#9660; @post.DownVotes
+									</button>
+								}
+								else
+								{
+									<span class="badge bg-success">&#9650; @post.UpVotes</span>
+									<span class="badge bg-danger">&#9660; @post.DownVotes</span>
+								}
+								<span class="badge @(post.Score > 0 ? "bg-success" : post.Score < 0 ? "bg-danger" : "bg-secondary")">
+									Score: @post.Score
+								</span>
+							</div>
+
+                            @if (Auth.IsLoggedIn)
+                            {
+                                <button class="btn btn-sm btn-outline-primary" @onclick="() => ToggleReply(post.PostId)">
+                                    <i class="bi bi-reply me-1"></i>Comment
+                                </button>
+                            }
+                            @if (Auth.IsLoggedIn && (Auth.UserId == post.UserId || Auth.IsAdmin))
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => StartEditPost(post.PostId, post.Content)">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeletePost(post.PostId)">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            }
+                        </div>
+                    }
+					<!-- Comment form -->
+					@if (replyingToPostId == post.PostId)
+                    {
+                        <div class="mt-2">
+                            <textarea class="form-control" @bind="newCommentContent" rows="2" placeholder="Write a comment..."></textarea>
+                            <div class="mt-1">
+                                <button class="btn btn-sm btn-primary" @onclick="() => SubmitComment(post.PostId, null)">Post Comment</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => replyingToPostId = null">Cancel</button>
+                            </div>
+                        </div>
+                    }
+					<!-- Nested comment tree -->
+					@if (commentsByPost.ContainsKey(post.PostId))
+                    {
+                        <div class="mt-3">
+                            @foreach (var comment in GetTopLevelComments(post.PostId))
+                            {
+                                <CommentTree Comment="comment"
+                                    AllComments="commentsByPost[post.PostId]"
+                                    Auth="Auth"
+                                    OnReply="HandleCommentReply"
+                                    OnEdit="HandleCommentEdit"
+                                    OnDelete="HandleCommentDelete" />
+                            }
+                        </div>
+                    }
+                </div>
+			</div>
+
+		}
+    }
+}
+
+
+
+
+@code {
+
+	// Thread identifier from URL
+	[Parameter] public Guid ThreadId { get; set; }
+
+	// Thread data
+	private DiscussionThreadDto? _thread;
+
+	// Posts belonging to the thread
+	private List<Application.Features.Post.DTOs.PostDto>? _posts;
+
+	// Dictionary mapping posts to their comments
+	private Dictionary<Guid, List<Application.Features.Comment.DTOs.CommentDto>> commentsByPost = new();
+	
+	// UI state variables
+	private string newPostContent = "";
+	private string newCommentContent = "";
+	private Guid? replyingToPostId;
+	private Guid? editingPostId;
+	private string editPostContent = ";";
+
+	// Thread editing state
+	private bool _editingThread;
+	private string _editTitle = string.Empty;
+	private int _editStatus;
+	private bool _savingThread;
+	private string? _editThreadError;
+
+	// Sorting state
+	private bool _sortByScore;
+
+	/// Load thread, posts, and comments
+	protected override async Task OnInitializedAsync()
+	{
+		await LoadData();
+	}
+
+	/// Fetch thread data and related posts/comments
+	private async Task LoadData()
+	{
+		try
+		{
+			_thread = await Api.GetThreadAsync(ThreadId);
+			_posts = await Api.GetPostsAsync(ThreadId);
+			commentsByPost.Clear();
+
+			if (_posts != null)
+			{
+				foreach (var post in _posts)
+				{
+					commentsByPost[post.PostId] = await Api.GetCommentsAsync(post.PostId);
+				}
+			}
+		}
+		catch
+		{
+			_thread = null;
+			_posts = [];
+		}
+	}
+
+	/// Sort posts by score or creation date
+	private IEnumerable<Application.Features.Post.DTOs.PostDto> GetSortedPosts()
+	{
+		if (_posts == null) return [];
+		return _sortByScore
+			? _posts.OrderByDescending(p => p.Score)
+			: _posts.OrderBy(p => p.CreatedAt);
+	}
+
+	/// Toggle sorting mode
+	private void ToggleSort() => _sortByScore = !_sortByScore;
+
+	/// Get root-level comments for a post
+	private List<Application.Features.Comment.DTOs.CommentDto> GetTopLevelComments(Guid postId)
+	{
+		if (!commentsByPost.ContainsKey(postId))
+		{
+			return [];
+		}
+		return commentsByPost[postId].Where(c => c.ParentCommentId == null).ToList();
+	}
+
+	private async Task SubmitPost()
+	{
+		if (string.IsNullOrWhiteSpace(newPostContent) || !Auth.IsLoggedIn)
+		{
+			return;
+		}
+
+		await Api.CreatePostAsync(newPostContent, ThreadId, Auth.UserId!.Value);
+
+		newPostContent = "";
+
+		await LoadData();
+	}
+
+	private void ToggleReply(Guid postId)
+	{
+		replyingToPostId = replyingToPostId == postId ? null : postId;
+		newCommentContent = "";
+	}
+
+	private async Task SubmitComment(Guid postId, Guid? parentCommentId)
+	{
+		if (string.IsNullOrWhiteSpace(newCommentContent) || !Auth.IsLoggedIn)
+		{
+			return;
+		}
+
+		await Api.CreateCommentAsync(newCommentContent, postId, Auth.UserId!.Value, parentCommentId);
+
+		newCommentContent = "";
+		replyingToPostId = null;
+
+		await LoadData();
+	}
+
+	private void StartEditPost(Guid postId, string content)
+	{
+		editingPostId = postId;
+		editPostContent = content;
+	}
+
+	private void CancelEdit()
+	{
+		editingPostId = null;
+		editPostContent = "";
+	}
+
+	private async Task SavePostEdit(Guid postId)
+	{
+		await Api.UpdatePostAsync(postId, editPostContent);
+		editingPostId = null;
+
+		await LoadData();
+	}
+
+	private async Task DeletePost(Guid postId)
+	{
+		await Api.DeletePostAsync(postId);
+		await LoadData();
+	}
+
+	private async Task VotePost(Guid postId, int value)
+	{
+		if (!Auth.IsLoggedIn) return;
+		await Api.VotePostAsync(postId, value);
+		await LoadData();
+	}
+
+	private void StartEditThread()
+	{
+		_editTitle = _thread!.Title;
+		_editStatus = (int)_thread.Status;
+		_editingThread = true;
+		_editThreadError = null;
+	}
+
+	private void CancelThreadEdit()
+	{
+		_editingThread = false;
+		_editThreadError = null;
+	}
+
+	private async Task SaveThreadEdit()
+	{
+		if (string.IsNullOrWhiteSpace(_editTitle))
+		{
+			_editThreadError = "Title cannot be empty.";
+			return;
+		}
+
+		_savingThread = true;
+		_editThreadError = null;
+
+		try
+		{
+			await Api.UpdateThreadAsync(ThreadId, _editTitle.Trim(), _editStatus);
+			_editingThread = false;
+			await LoadData();
+		}
+		catch (Exception ex)
+		{
+			_editThreadError = ex.Message;
+		}
+		finally
+		{
+			_savingThread = false;
+		}
+	}
+
+	private async Task DeleteThread()
+	{
+		if (_thread == null)
+		{
+			return;
+		}
+
+		await Api.DeleteThreadAsync(ThreadId);
+		Nav.NavigateTo($"/category/{_thread.CategoryId}");
+	}
+
+	private async Task HandleCommentReply((Guid postId, Guid? parentId, string content) args)
+	{
+		await Api.CreateCommentAsync(args.content, args.postId, Auth.UserId!.Value, args.parentId);
+		await LoadData();
+	}
+
+	private async Task HandleCommentEdit((Guid commentId, string content) args)
+	{
+		await Api.UpdateCommentAsync(args.commentId, args.content);
+		await LoadData();
+	}
+
+	private async Task HandleCommentDelete(Guid commentId)
+	{
+		await Api.DeleteCommentAsync(commentId);
+		await LoadData();
+	}
+
+	private string GetStatusBadge(Domain.Entities.Status status) => status
+	switch
+	{
+		Domain.Entities.Status.Open => "bg-success",
+		Domain.Entities.Status.Closed => "bg-danger",
+		Domain.Entities.Status.Archived => "bg-secondary",
+		_ => "bg-secondary"
+	};
+}
